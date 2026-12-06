@@ -13,9 +13,10 @@ Kociemba two-phase search (cubejs 1.3.2 lineage, MIT — see the header of
 `main.ts`), with all move and pruning tables generated at runtime, so the
 repository stays far under the 1 MiB cap. The search keeps the shortest
 solution found within a fixed node budget per cube
-(`NODE_BUDGET_PER_CUBE = 80,000,000`) and is fully deterministic — it counts
+(`NODE_BUDGET_PER_CUBE = 40,000,000`) and is fully deterministic — it counts
 nodes only, never reads the clock, so two executions give byte-identical
-output.
+output. Every solution is replayed on the cube before it is written; an
+unverified sequence falls back to an unbounded first-solution search.
 
 ## Spec (live, verified 7 Dec 2026 ~05:30 WIB from the competition API)
 
@@ -43,11 +44,12 @@ output.
 ## Local verification (practice set, kit
 `rubiks-cube-solver-01-run-20261206-kit`, bundle `d1b66f22…`)
 
-- Run: ~38 s for the whole set of 10 (wall budget 60 s).
-- Kit scorer: **672,250** (all 10 answered, all solved; 18–21 moves),
+- Run: ~20 s for the whole set of 10 (wall budget 60 s).
+- Kit scorer: **667,388** (all 10 answered, all solved; 19–21 moves),
   vs house baseline ~564,967 on the 29 Nov practice set.
-- Same solver at 40,000,000 nodes/cube scored 667,388 in ~20 s; the
-  80,000,000 budget adds +4,862.
+- An 80,000,000 nodes/cube variant scored 672,250 in ~38 s but took 58 s
+  of wall under CPU contention — too close to the 60 s wall — so the
+  40,000,000 budget was kept (see the reviser note in `main.ts`).
 
 ## History
 
@@ -55,8 +57,9 @@ Adapted from the 29 Nov 2026 edition entry
 (`rubiks-cube-solver-20261129`, practice 666,433, final rank 8,634/14,111).
 The 6 Dec kit's contract is unchanged — same generator, scorer, starter and
 baseline (identical hashes); only the practice set, the scored drand round
-(34628412) and the schedule changed. The only solver change is the node
-budget, 40M → 80M per cube.
+(34628412) and the schedule changed. The solver is the 29 Nov code with the
+node budget kept at 40M per cube, plus a post-solve verification replay
+(driver change, 7 Dec 2026).
 
 ## License
 

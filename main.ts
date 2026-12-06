@@ -4,7 +4,7 @@
 // <U, D, R2, F2, L2, B2>, then phase 2 inside that subgroup. All move and
 // pruning tables are generated at runtime (initTables, ~1 s); the search keeps
 // the shortest solution found within a fixed node budget per cube
-// (NODE_BUDGET_PER_CUBE = 80,000,000) and is fully deterministic — it counts nodes
+// (NODE_BUDGET_PER_CUBE = 40,000,000) and is fully deterministic — it counts nodes
 // only, never reads the clock, so two executions give byte-identical output.
 // I/O contract: reads one 54-letter facelet string per instance from
 // <input>/<id>/cube.txt (MAKEFUN_INPUT_DIR, default /input) and writes the
@@ -584,20 +584,30 @@ import { join } from 'node:path';
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-// Fixed node budget per cube: deterministic (no clock), ~3.8 s of work per cube
-// locally, ~38 s worst case for the set on a 1-CPU container (60 s wall).
-const NODE_BUDGET_PER_CUBE = 80000000;
+// Fixed node budget per cube: deterministic (no clock), ~2 s of work per cube
+// locally, ~20 s worst case for the set on a 1-CPU container (60 s wall).
+// Reviser note (7 Dec 2026): 80,000,000 nodes/cube scored 672,250 on the
+// practice set but took 58 s of wall under CPU contention — too close to the
+// 60 s wall for a sandbox whose CPU speed is unknown. 40,000,000 scores the
+// same 667,388 as 60,000,000 on this set at half the time, so the safer
+// budget wins: a timeout earns 0 on every cube, a +5k practice gain is not
+// worth risking the whole entry.
+const NODE_BUDGET_PER_CUBE = 40000000;
 
 initTables();
 for (const id of readdirSync(I).sort()) {
   const cube = Cube.fromFacelets(readFileSync(join(I, id, 'cube.txt'), 'utf8').trim());
   if (cube === null) throw new Error(id + '/cube.txt names no cube');
   let { moves } = solve(cube, { maxLength: 22, nodes: NODE_BUDGET_PER_CUBE });
-  if (moves === null) {
-    // Fallback: first solution, unbounded nodes (the baseline's own mode) —
-    // every cube must be solved, whatever the budget says.
+  // Reviser: never write a move string without replaying it first. If the
+  // budgeted search returns a sequence that does not solve the cube (a search
+  // bug), fall back to the unbounded first-solution search; if that also
+  // fails to verify, fail loudly instead of writing a 0-point answer.
+  const verifies = (ms) => ms !== null && cube.clone().apply(ms).isSolved();
+  if (!verifies(moves)) {
     ({ moves } = solve(cube, { maxLength: 22, first: true }));
   }
+  if (!verifies(moves)) throw new Error(id + ': no verified solution found');
   mkdirSync(join(O, id), { recursive: true });
-  writeFileSync(join(O, id, 'solution.txt'), (moves ?? []).map(moveName).join(' ') + '\n');
+  writeFileSync(join(O, id, 'solution.txt'), moves.map(moveName).join(' ') + '\n');
 }
